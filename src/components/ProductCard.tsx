@@ -1,0 +1,302 @@
+import React, { useRef, useState } from 'react';
+import { motion, useMotionValue, useSpring, useTransform } from 'framer-motion';
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from './ui/card';
+import { Button } from './ui/button';
+import { Badge } from './ui/badge';
+import { ShoppingCart, Eye, CheckCircle2, Circle, Star } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { Product } from '@/api/products';
+import { useComparison } from '@/contexts/ComparisonContext';
+
+interface ProductCardProps {
+  product: Product;
+  onAddToCart: (product: Product) => void;
+  onQuickInquiry: (product: Product) => void;
+  index?: number;
+  selectedEquipment?: any;
+}
+
+export const ProductCard: React.FC<ProductCardProps> = ({
+  product,
+  onAddToCart,
+  onQuickInquiry,
+  index = 0,
+  selectedEquipment,
+}) => {
+  const router = useRouter();
+  const cardRef = useRef<HTMLDivElement>(null);
+  const [isHovered, setIsHovered] = useState(false);
+  const [mousePosition, setMousePosition] = useState({ x: 0, y: 0 });
+
+  // Comparison functionality
+  const { comparisonProducts, addProduct, removeProduct, isFull } = useComparison();
+  const isInComparison = comparisonProducts.includes(product._id);
+  const canAddToComparison = !isFull || isInComparison;
+
+  const x = useMotionValue(0);
+  const y = useMotionValue(0);
+
+  const mouseX = useSpring(x, { stiffness: 500, damping: 100 });
+  const mouseY = useSpring(y, { stiffness: 500, damping: 100 });
+
+  const rotateX = useTransform(mouseY, [-0.5, 0.5], ["7deg", "-7deg"]);
+  const rotateY = useTransform(mouseX, [-0.5, 0.5], ["-7deg", "7deg"]);
+
+  const handleMouseMove = (e: React.MouseEvent) => {
+    if (!cardRef.current) return;
+    const rect = cardRef.current.getBoundingClientRect();
+
+    const width = rect.width;
+    const height = rect.height;
+
+    const mouseXVal = e.clientX - rect.left;
+    const mouseYVal = e.clientY - rect.top;
+
+    const xPct = mouseXVal / width - 0.5;
+    const yPct = mouseYVal / height - 0.5;
+
+    x.set(xPct);
+    y.set(yPct);
+
+    setMousePosition({ x: mouseXVal, y: mouseYVal });
+  };
+
+  const handleMouseLeave = () => {
+    x.set(0);
+    y.set(0);
+    setIsHovered(false);
+  };
+
+  const cardVariants = {
+    hidden: { opacity: 0, y: 20 },
+    visible: {
+      opacity: 1,
+      y: 0,
+      transition: {
+        duration: 0.6,
+        delay: index * 0.1,
+      },
+    },
+  };
+
+  const buttonVariants = {
+    idle: { scale: 1 },
+    hover: { scale: 1.05 },
+    tap: { scale: 0.95 },
+  };
+
+  return (
+    <motion.div
+      ref={cardRef}
+      variants={cardVariants}
+      initial="hidden"
+      animate="visible"
+      whileHover={{ scale: 1.02, translateY: -8 }}
+      onMouseMove={handleMouseMove}
+      onHoverStart={() => setIsHovered(true)}
+      onHoverEnd={handleMouseLeave}
+      className="group relative cursor-pointer"
+      role="article"
+      aria-label={`${product.name}. Price: ${product.price}. Press Enter to view details`}
+      tabIndex={0}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          router.push(`/products/${product._id}`);
+        }
+      }}
+    >
+      <Card className="relative overflow-hidden border border-white/10 shadow-lg hover:shadow-2xl hover:border-yellow/30 transition-all duration-300 bg-surface">
+        {/* Animated gradient border */}
+        <div className="absolute inset-0 rounded-lg bg-gradient-to-r from-primary/20 via-orange-500/20 to-primary/20 opacity-0 group-hover:opacity-100 transition-opacity duration-500" />
+
+        {/* Glass effect overlay */}
+        <div className="absolute inset-0 glass-gradient opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none" />
+
+        {/* Image section */}
+        <div className="relative overflow-hidden bg-gradient-to-br from-slate-50 to-slate-100 h-48">
+          <motion.img
+            src={product.image || '/placeholder-image.png'}
+            alt={product.name}
+            className="w-full h-full object-cover"
+            whileHover={{ scale: 1.1 }}
+            transition={{ duration: 0.4, ease: "easeOut" }}
+          />
+
+          {/* Overlay gradient */}
+          <div className="absolute inset-0 bg-gradient-to-t from-black/20 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
+
+          {/* Quick add button on hover */}
+          <motion.div
+            className="absolute bottom-3 left-3 right-3"
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: isHovered ? 1 : 0, y: isHovered ? 0 : 20 }}
+            transition={{ duration: 0.2 }}
+          >
+            <Button
+              size="sm"
+              className="w-full bg-primary hover:bg-primary/90 text-white font-bold shadow-lg hover:shadow-primary/30 transition-all duration-200 hover:-translate-y-0.5"
+              onClick={() => onAddToCart(product)}
+            >
+              <ShoppingCart className="w-4 h-4 mr-2" />
+              Quick Add to Cart
+            </Button>
+          </motion.div>
+
+          {/* Comparison Checkbox - Top Left */}
+          <motion.button
+            initial={{ scale: 0 }}
+            animate={{ scale: 1 }}
+            transition={{ delay: 0.1 }}
+            className={`absolute top-3 left-3 w-8 h-8 rounded-full flex items-center justify-center transition-all ${isInComparison
+              ? 'bg-yellow text-navy shadow-lg shadow-yellow/50'
+              : 'bg-white/90 text-gray-700 hover:bg-yellow/20 hover:border-yellow border-2 border-transparent'
+              } ${!canAddToComparison ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}
+            onClick={(e) => {
+              e.stopPropagation();
+              if (canAddToComparison) {
+                if (isInComparison) {
+                  removeProduct(product._id);
+                } else {
+                  addProduct(product._id);
+                }
+              }
+            }}
+            disabled={!canAddToComparison}
+            aria-label={isInComparison ? 'Remove from comparison' : 'Add to comparison'}
+          >
+            {isInComparison ? (
+              <CheckCircle2 className="w-5 h-5" />
+            ) : (
+              <Circle className="w-5 h-5" />
+            )}
+          </motion.button>
+
+          {/* Stock badge */}
+          {product.inStock && (
+            <motion.div
+              initial={{ scale: 0 }}
+              animate={{ scale: 1 }}
+              transition={{ delay: 0.2 }}
+              className="absolute top-3 right-3"
+            >
+              <Badge className="bg-green-500 text-white font-semibold shadow-lg ring-2 ring-green-400/30">
+                In Stock
+              </Badge>
+            </motion.div>
+          )}
+        </div>
+
+        <CardHeader className="pb-3 relative z-10">
+          <div className="flex items-start justify-between gap-2">
+            <div className="flex-1">
+              <motion.div
+                initial={{ opacity: 0, x: -20 }}
+                animate={{ opacity: 1, x: 0 }}
+                transition={{ delay: 0.3 }}
+              >
+                <CardTitle className="text-lg font-bold line-clamp-2 group-hover:text-primary transition-colors duration-300 text-white">
+                  {product.name}
+                </CardTitle>
+              </motion.div>
+              <motion.div
+                initial={{ opacity: 0, x: -20 }}
+                animate={{ opacity: 1, x: 0 }}
+                transition={{ delay: 0.4 }}
+              >
+                <CardDescription className="text-xs mt-1 text-gray-300">
+                  {product.brand} • {product.category}
+                </CardDescription>
+                {product.sku && (
+                  <CardDescription className="text-xs mt-1 text-gray-400">
+                    SKU: {product.sku}
+                  </CardDescription>
+                )}
+                {product.oemCode && (
+                  <CardDescription className="text-xs mt-1 text-primary font-medium">
+                    OEM: {product.oemCode}
+                  </CardDescription>
+                )}
+              </motion.div>
+            </div>
+          </div>
+        </CardHeader>
+
+        <CardContent className="pb-3 relative z-10">
+          <motion.div
+            className="space-y-2"
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.5 }}
+          >
+            <div className="flex items-center justify-between">
+              <motion.span
+                className="text-2xl font-bold text-yellow tracking-tight"
+                whileHover={{ scale: 1.05 }}
+                transition={{ duration: 0.2 }}
+              >
+                ${product.price.toLocaleString()}
+              </motion.span>
+              <div className="flex items-center gap-1">
+                <motion.div
+                  className="flex items-center gap-1"
+                  aria-label={`Rating: ${product.rating} out of 5 stars`}
+                >
+                  <Star className="w-4 h-4 fill-yellow text-yellow" aria-hidden="true" />
+                  <span className="text-sm font-semibold text-yellow">{product.rating}</span>
+                </motion.div>
+                <span className="text-xs text-gray-400">({product.reviews})</span>
+              </div>
+            </div>
+            <div className="text-sm text-gray-300 line-clamp-2" style={{ lineHeight: '1.6' }}>
+              {product.description}
+            </div>
+          </motion.div>
+        </CardContent>
+
+        <CardFooter className="flex gap-2 pt-3 relative z-10">
+          <motion.div variants={buttonVariants} whileHover="hover" whileTap="tap">
+            <Button
+              size="sm"
+              variant="ghost"
+              className="px-3 hover:bg-white/5 transition-all duration-300 focus-ring"
+              onClick={() => router.push(`/products/${product._id}`)}
+              aria-label="View product details"
+            >
+              <Eye className="w-4 h-4" />
+            </Button>
+          </motion.div>
+
+          <motion.div variants={buttonVariants} whileHover="hover" whileTap="tap" className="flex-[2]">
+            <Button
+              size="sm"
+              className="w-full bg-yellow text-navy hover:bg-yellow/90 font-bold shadow-lg hover:shadow-yellow/30 transition-all duration-200 hover:-translate-y-0.5"
+              onClick={() => onAddToCart(product)}
+            >
+              <ShoppingCart className="w-4 h-4 mr-2" />
+              Add to Cart
+            </Button>
+          </motion.div>
+
+          <motion.div variants={buttonVariants} whileHover="hover" whileTap="tap">
+            <Button
+              size="sm"
+              variant="ghost"
+              className="px-3 hover:bg-green-500/10 hover:text-green-400 transition-all duration-300 focus-ring"
+              onClick={() => onQuickInquiry(product)}
+              aria-label="Quick inquiry via WhatsApp"
+            >
+              <svg
+                viewBox="0 0 24 24"
+                className="w-4 h-4 fill-current"
+                xmlns="http://www.w3.org/2000/svg"
+              >
+                <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z" />
+              </svg>
+            </Button>
+          </motion.div>
+        </CardFooter>
+      </Card>
+    </motion.div>
+  );
+};
